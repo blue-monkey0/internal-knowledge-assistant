@@ -1,216 +1,296 @@
 # Internal Knowledge Assistant
 
-Internal Knowledge Assistant is a production-aware RAG API that helps teams ask questions over internal documents and receive grounded answers with source references.
+A production-oriented Retrieval-Augmented Generation (RAG) backend built with FastAPI.
 
-The service is designed around a typical enterprise knowledge workflow:
+This project is designed to demonstrate how enterprise AI assistants ingest, process, and prepare internal knowledge before retrieval and answer generation.
 
-1. Ingest internal documents
-2. Split documents into retrievable chunks
-3. Generate embeddings for each chunk
-4. Store chunks in a vector index
-5. Retrieve relevant context for user questions
-6. Generate grounded answers using the retrieved context
+---
 
-## Why this project exists
+# Project Goals
 
-Many internal AI assistants fail because they generate plausible answers without grounding them in trusted company knowledge.
+- Build a production-style RAG backend
+- Learn enterprise backend architecture
+- Implement modular services
+- Follow clean API design
+- Write maintainable tests
+- Prepare a portfolio-quality FDE project
 
-This project focuses on building a retrieval-first assistant that prioritizes:
+---
 
-- grounded answers
-- source visibility
-- predictable API contracts
-- testable retrieval behavior
-- production-oriented service boundaries
+# Tech Stack
 
-## Current scope
+- Python 3.12
+- FastAPI
+- Pydantic v2
+- pytest
+- Black
+- isort
 
-The current version implements the first stage of the RAG pipeline: document ingestion.
+---
 
-The service can load local Markdown or text documents from `data/sample_docs`, normalize them into a consistent response schema, and expose them through a FastAPI endpoint.
+# Current Pipeline
 
-Implemented endpoints:
-
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/health` | Returns service health status |
-| POST | `/ingest` | Loads sample knowledge documents and returns normalized document objects |
-
-## Architecture
-
-```text
-Client
-  |
-  v
-FastAPI app
-  |
-  +-- Health Router
-  |     +-- GET /health
-  |
-  +-- Ingestion Router
-        +-- POST /ingest
-              |
-              v
-        Document Loader Service
-              |
-              v
-        data/sample_docs
+```
+Markdown Documents
+        │
+        ▼
+Document Loader
+        │
+        ▼
+IngestedDocument
+        │
+        ▼
+Document Chunker
+        │
+        ▼
+DocumentChunk
 ```
 
-## Project structure
+---
 
-```text
-internal-knowledge-assistant/
-├── app/
-│   ├── main.py
-│   ├── api/
-│   │   └── routes/
-│   │       ├── health.py
-│   │       └── ingest.py
-│   ├── core/
-│   │   └── config.py
-│   ├── schemas/
-│   │   └── ingest.py
-│   ├── services/
-│   │   └── document_loader.py
-│   └── storage/
-├── data/
-│   └── sample_docs/
-│       ├── incident_response.md
-│       ├── product_faq.md
-│       └── refund_policy.md
-├── tests/
-│   ├── test_document_loader.py
-│   └── test_ingest_api.py
-├── pyproject.toml
-├── README.md
-└── .env.example
+# Project Structure
+
+```
+app
+├── api
+│   └── routes
+│       ├── health.py
+│       ├── ingest.py
+│       └── chunks.py
+│
+├── core
+│   └── config.py
+│
+├── schemas
+│   ├── ingest.py
+│   └── chunk.py
+│
+├── services
+│   ├── document_loader.py
+│   └── chunker.py
+│
+└── main.py
+
+tests
+├── test_health.py
+├── test_ingest_api.py
+├── test_document_loader.py
+├── test_chunker.py
+└── test_chunks_api.py
+
+data
+└── sample_docs
 ```
 
-## Document model
+---
 
-Each ingested document is normalized into the following structure:
+# Features
 
-```json
-{
-  "id": "refund_policy",
-  "title": "Refund Policy",
-  "content": "# Refund Policy\n\nCustomers may request a refund within 14 days of purchase.",
-  "metadata": {
-    "source": "refund_policy.md",
-    "path": "data/sample_docs/refund_policy.md"
-  }
-}
+## Health Check
+
+```
+GET /health
 ```
 
-The metadata is intentionally included from the ingestion stage because downstream RAG features need source visibility for citations and traceability.
+Verifies the application is running correctly.
 
-## Setup
+---
 
-Create and activate a virtual environment:
+## Document Ingestion
 
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
+```
+POST /ingest
 ```
 
-Install the project in editable mode with development dependencies:
+Loads Markdown documents from the sample directory.
 
-```bash
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install -e ".[dev]"
+### Response
+
+- Document metadata
+- Document title
+- Document content
+
+---
+
+## Document Chunking
+
+```
+POST /chunks
 ```
 
-## Run the API
+Splits ingested documents into overlapping chunks.
 
-```bash
-uvicorn app.main:app --reload
+Supports:
+
+- configurable chunk size
+- configurable overlap
+- metadata generation
+- chunk indexing
+- character position tracking
+
+---
+
+# Chunk Metadata
+
+Each generated chunk contains:
+
+- source
+- path
+- document_id
+- chunk_index
+- start_char
+- end_char
+
+---
+
+# Chunking Strategy
+
+Current implementation uses
+
+**Character-based Sliding Window Chunking**
+
+Features
+
+- configurable chunk size
+- configurable overlap
+- deterministic chunk generation
+- stable chunk IDs
+
+Example
+
+```
+ABCDEFGHIJKLMNO
+
+chunk_size = 10
+overlap = 3
+
+Chunk 0
+ABCDEFGHIJ
+
+Chunk 1
+HIJKLMNO
 ```
 
-Open the API documentation:
+---
 
-```text
-http://127.0.0.1:8000/docs
+# Configuration
+
+```
+DEFAULT_CHUNK_SIZE
+DEFAULT_CHUNK_OVERLAP
+MAX_CHUNK_SIZE
 ```
 
-## API usage
+---
 
-### Health check
+# Validation
 
-```bash
-curl http://127.0.0.1:8000/health
-```
+Chunk configuration validates
 
-Expected response:
+- chunk_size > 0
+- chunk_overlap >= 0
+- chunk_overlap < chunk_size
+- maximum chunk size
 
-```json
-{
-  "status": "ok",
-  "service": "internal-knowledge-assistant"
-}
-```
+---
 
-### Ingest sample documents
+# Testing
 
-```bash
-curl -X POST http://127.0.0.1:8000/ingest
-```
+Unit Tests
 
-Expected response shape:
+- chunk generation
+- overlap
+- metadata
+- validation
+- multiple documents
+- empty document
 
-```json
-{
-  "status": "success",
-  "document_count": 3,
-  "documents": [
-    {
-      "id": "incident_response",
-      "title": "Incident Response Guide",
-      "content": "...",
-      "metadata": {
-        "source": "incident_response.md",
-        "path": "data/sample_docs/incident_response.md"
-      }
-    }
-  ]
-}
-```
+API Tests
 
-## Testing
+- POST /chunks
+- default configuration
+- custom configuration
+- validation errors
+- response schema
 
-Run the test suite:
+Run
 
 ```bash
 python -m pytest
 ```
 
-Current test coverage focuses on:
+Verbose
 
-- Markdown title extraction
-- supported file loading
-- unsupported file filtering
-- `/ingest` API response shape
-
-## RAG pipeline roadmap
-
-Planned stages:
-
-```text
-Document ingestion ✅
-Document chunking
-Embedding generation
-Vector storage
-Retrieval
-Grounded answer generation
-Source citation
+```bash
+python -m pytest -v
 ```
 
-## Design principles
+---
 
-This project follows a production-oriented structure:
+# Development
 
-- routes handle HTTP concerns
-- services handle business logic
-- schemas define API contracts
-- metadata is preserved for traceability
-- tests validate core behavior
+Format
+
+```bash
+python -m black app tests
+```
+
+Imports
+
+```bash
+python -m isort app tests
+```
+
+Run
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Swagger
+
+```
+http://127.0.0.1:8000/docs
+```
+
+---
+
+# Roadmap
+
+- [x] Health Check
+- [x] Document Ingestion
+- [x] Document Chunking
+- [ ] Embedding
+- [ ] Vector Store
+- [ ] Semantic Retrieval
+- [ ] LLM Response Generation
+- [ ] Citation
+- [ ] Evaluation Pipeline
+
+---
+
+# Current Status
+
+Current stage
+
+```
+Document Processing
+```
+
+Completed
+
+```
+Markdown
+    ↓
+Loader
+    ↓
+Document
+    ↓
+Chunk
+```
+
+Next milestone
+
+```
+Embedding Pipeline
+```
