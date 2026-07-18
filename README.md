@@ -1,4 +1,3 @@
-````markdown
 # Internal Knowledge Assistant
 
 A production-oriented Retrieval-Augmented Generation (RAG) backend built with FastAPI.
@@ -844,4 +843,3 @@ Cosine Similarity
       ↓
 Top-K Retrieval
 ```
-````
